@@ -25,7 +25,10 @@ const (
 	testSchema = "AUTH"
 )
 
-var testDao *Dao
+var (
+	testDao        *Dao
+	oracleHostPort string
+)
 
 func TestMain(m *testing.M) {
 	ctx := context.Background()
@@ -54,6 +57,7 @@ func TestMain(m *testing.M) {
 		panic("failed to get container port: " + err.Error())
 	}
 
+	oracleHostPort = host + ":" + port.Port()
 	sysDSN := fmt.Sprintf("oracle://system:%s@%s:%s/XEPDB1", oraclePass, host, port.Port())
 	sysCfg := &config.SQLConfig{Driver: "oracle", DSN: sysDSN, Timeout: 60}
 	sysClient := NewClient(sysCfg)
@@ -63,6 +67,8 @@ func TestMain(m *testing.M) {
 	for _, stmt := range []string{
 		`CREATE USER auth IDENTIFIED BY auth`,
 		`GRANT DBA TO auth`,
+		`CREATE USER minimal IDENTIFIED BY minimal`,
+		`GRANT CREATE SESSION TO minimal`,
 	} {
 		if _, err := sysClient.DB.ExecContext(ctx, stmt); err != nil {
 			panic(fmt.Sprintf("grant failed %q: %v", stmt, err))
