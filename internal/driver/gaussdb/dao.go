@@ -1334,7 +1334,7 @@ func (d *Dao) FetchQueryRows(ctx context.Context, rawSQL string, limit, offset i
 		colInfos[i] = database.ColumnInfo{Name: ct.Name(), DataType: queryResultColumnType(ct, d.client.Capabilities.CompatMode), Ordinal: i + 1}
 	}
 
-	result, err := scanRows(rows)
+	result, err := scanRowsByName(rows, database.QueryColumnNames(colInfos))
 	if err != nil {
 		if !bypassSubquery {
 			if textResult, textErr := d.scanQueryRowsAsText(ctx, paged, colInfos); textErr == nil {
@@ -1364,7 +1364,7 @@ func (d *Dao) ExecuteQuery(ctx context.Context, query string) ([]database.Row, [
 		colInfos[i] = database.ColumnInfo{Name: ct.Name(), DataType: queryResultColumnType(ct, d.client.Capabilities.CompatMode), Ordinal: i + 1}
 	}
 
-	result, err := scanRows(rows)
+	result, err := scanRowsByName(rows, database.QueryColumnNames(colInfos))
 	if err != nil {
 		if textResult, textErr := d.scanQueryRowsAsText(ctx, query, colInfos); textErr == nil {
 			return textResult, colInfos, nil
@@ -1455,19 +1455,26 @@ func (d *Dao) scanQueryRowsAsText(ctx context.Context, query string, colInfos []
 		names[i] = ci.Name
 	}
 
-	casts := make([]string, len(names))
-	for i, n := range names {
-		casts[i] = "t." + util.BacktickQuoter.Ident(n) + "::text"
-	}
-
-	textQuery := fmt.Sprintf("SELECT %s FROM (%s) AS t", strings.Join(casts, ", "), query)
+	textQuery := textProjection(query, len(names))
 	rows, err := d.client.DB.QueryContext(ctx, textQuery)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	return scanRows(rows)
+	return scanRowsByName(rows, names)
+}
+
+// Address the original projection by position. A label such as "label (2)"
+// exists only in the result grid, and a repeated source label is ambiguous.
+func textProjection(query string, width int) string {
+	aliases := make([]string, width)
+	casts := make([]string, width)
+	for i := range aliases {
+		aliases[i] = fmt.Sprintf("c%d", i)
+		casts[i] = "t." + aliases[i] + "::text"
+	}
+	return fmt.Sprintf("SELECT %s FROM (%s) AS t(%s)", strings.Join(casts, ", "), query, strings.Join(aliases, ", "))
 }
 
 // queryResultColumnType returns the display type name for a query-result
@@ -1512,7 +1519,10 @@ func scanRows(rows *sql.Rows) ([]database.Row, error) {
 	if err != nil {
 		return nil, err
 	}
+	return scanRowsByName(rows, cols)
+}
 
+func scanRowsByName(rows *sql.Rows, cols []string) ([]database.Row, error) {
 	var result []database.Row
 	for rows.Next() {
 		values := make([]any, len(cols))

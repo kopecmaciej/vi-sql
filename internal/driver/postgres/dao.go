@@ -843,7 +843,7 @@ func (d *Dao) FetchQueryRows(ctx context.Context, rawSQL string, limit, offset i
 		cols[i] = database.ColumnInfo{Name: fd.Name, DataType: dataType, Ordinal: i + 1}
 	}
 
-	result, err := scanTextRows(rows)
+	result, err := scanTextRowsByName(rows, database.QueryColumnNames(cols))
 	if err != nil {
 		return "", nil, nil, err
 	}
@@ -869,7 +869,7 @@ func (d *Dao) ExecuteQuery(ctx context.Context, query string) ([]database.Row, [
 		colInfos[i] = database.ColumnInfo{Name: fd.Name, DataType: dataType, Ordinal: i + 1}
 	}
 
-	result, err := scanTextRows(rows)
+	result, err := scanTextRowsByName(rows, database.QueryColumnNames(colInfos))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -947,17 +947,25 @@ func (d *Dao) GetTableColumnNames(ctx context.Context, schema, table string) ([]
 // scanTextRows reads all rows from a text-format pgx result set and returns
 // them as database.Row maps. Values are plain strings; NULL columns are nil.
 func scanTextRows(rows pgx.Rows) ([]database.Row, error) {
-	fieldDescs := rows.FieldDescriptions()
+	fields := rows.FieldDescriptions()
+	names := make([]string, len(fields))
+	for i, field := range fields {
+		names[i] = field.Name
+	}
+	return scanTextRowsByName(rows, names)
+}
+
+func scanTextRowsByName(rows pgx.Rows, names []string) ([]database.Row, error) {
 	var result []database.Row
 
 	for rows.Next() {
 		raw := rows.RawValues()
-		row := make(database.Row, len(fieldDescs))
-		for i, fd := range fieldDescs {
+		row := make(database.Row, len(names))
+		for i, name := range names {
 			if raw[i] == nil {
-				row[fd.Name] = nil
+				row[name] = nil
 			} else {
-				row[fd.Name] = string(raw[i])
+				row[name] = string(raw[i])
 			}
 		}
 		result = append(result, row)
