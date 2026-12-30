@@ -786,7 +786,7 @@ func (d *Dao) FetchQueryRows(ctx context.Context, rawSQL string, limit, offset i
 		cols[i] = database.ColumnInfo{Name: ct.Name(), DataType: strings.ToLower(ct.DatabaseTypeName()), Ordinal: i + 1}
 	}
 
-	result, err := scanRows(sqlRows)
+	result, err := scanRowsByName(sqlRows, database.QueryColumnNames(cols))
 	if err != nil {
 		return "", nil, nil, err
 	}
@@ -809,7 +809,7 @@ func (d *Dao) ExecuteQuery(ctx context.Context, query string) ([]database.Row, [
 		colInfos[i] = database.ColumnInfo{Name: c, Ordinal: i + 1}
 	}
 
-	result, err := scanRows(rows)
+	result, err := scanRowsByName(rows, database.QueryColumnNames(colInfos))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -945,7 +945,10 @@ func scanRows(rows *sql.Rows) ([]database.Row, error) {
 	if err != nil {
 		return nil, err
 	}
+	return scanRowsByName(rows, cols)
+}
 
+func scanRowsByName(rows *sql.Rows, cols []string) ([]database.Row, error) {
 	// go-mssqldb returns UNIQUEIDENTIFIER as raw []byte (16 bytes, mixed-endian).
 	// Track which columns need UUID formatting to avoid treating them as strings.
 	colTypes, _ := rows.ColumnTypes()

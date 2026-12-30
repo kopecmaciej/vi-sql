@@ -631,7 +631,7 @@ func (d *Dao) FetchQueryRows(ctx context.Context, rawSQL string, limit, offset i
 		cols[i] = database.ColumnInfo{Name: ct.Name(), DataType: strings.ToLower(ct.DatabaseTypeName()), Ordinal: i + 1}
 	}
 
-	result, err := scanRows(sqlRows)
+	result, err := scanRowsByName(sqlRows, database.QueryColumnNames(cols))
 	if err != nil {
 		return "", nil, nil, err
 	}
@@ -654,7 +654,7 @@ func (d *Dao) ExecuteQuery(ctx context.Context, query string) ([]database.Row, [
 		colInfos[i] = database.ColumnInfo{Name: c, Ordinal: i + 1}
 	}
 
-	result, err := scanRows(rows)
+	result, err := scanRowsByName(rows, database.QueryColumnNames(colInfos))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -745,7 +745,10 @@ func scanRows(rows *sql.Rows) ([]database.Row, error) {
 	if err != nil {
 		return nil, err
 	}
+	return scanRowsByName(rows, cols)
+}
 
+func scanRowsByName(rows *sql.Rows, cols []string) ([]database.Row, error) {
 	var result []database.Row
 	for rows.Next() {
 		vals := make([]any, len(cols))
