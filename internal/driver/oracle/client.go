@@ -10,7 +10,14 @@ import (
 
 	"github.com/kopecmaciej/vi-sql/internal/config"
 	"github.com/kopecmaciej/vi-sql/internal/util"
-	_ "github.com/sijms/go-ora/v2"
+)
+
+const (
+	// maxConnLifetime caps pooled-connection (and Oracle session) age so the 30s
+	// health ping can't keep an idle session alive forever.
+	maxConnLifetime = 30 * time.Minute
+	// Don't hold idle sessions on shared servers, and close them before firewalls drop them.
+	maxConnIdleTime = 5 * time.Minute
 )
 
 // Client wraps a database/sql connection to an Oracle database.
@@ -29,10 +36,11 @@ func (c *Client) Connect(ctx context.Context) error {
 		return err
 	}
 
-	db, err := sql.Open("oracle", dsn)
+	connector, err := newLabelingConnector(dsn)
 	if err != nil {
-		return fmt.Errorf("failed to open Oracle connection: %w", err)
+		return err
 	}
+	db := sql.OpenDB(connector)
 
 	timeout := time.Duration(c.Config.Timeout) * time.Second
 	if timeout == 0 {
@@ -45,6 +53,8 @@ func (c *Client) Connect(ctx context.Context) error {
 		_ = db.Close()
 		return fmt.Errorf("failed to connect to Oracle: %w", err)
 	}
+	db.SetConnMaxLifetime(maxConnLifetime)
+	db.SetConnMaxIdleTime(maxConnIdleTime)
 	c.DB = db
 	return nil
 }
