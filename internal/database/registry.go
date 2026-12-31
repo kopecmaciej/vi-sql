@@ -100,10 +100,18 @@ func BuildConfigFromDSN(name, dsn string) (*config.SQLConfig, error) {
 
 // NewDriver instantiates the driver registered under cfg.GetDriver().
 func NewDriver(cfg *config.SQLConfig) (Driver, ValueFormatter, error) {
+	if err := cfg.ValidatePasswordCommand(); err != nil {
+		return nil, nil, err
+	}
 	name := cfg.GetDriver()
 	def, ok := registry[name]
 	if !ok {
 		return nil, nil, fmt.Errorf("unknown driver %q — did you import its package?", name)
 	}
-	return def.Factory(cfg)
+	driver, formatter, err := def.Factory(cfg)
+	if err != nil {
+		cfg.ForgetPassword()
+		return nil, nil, err
+	}
+	return driver, formatter, nil
 }
